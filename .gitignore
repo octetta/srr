@@ -29,6 +29,8 @@ tests/test_srr_p1
 tests/test_srr_udp
 tests/test_srr_resolver
 tests/test_srr_audit_regressions
+tests/test_srr_scatter_gather
+tests/test_srr_sid
 tests/conformance/test_c_vectors
 tests/conformance/generate_vectors
 tests/*.exe
