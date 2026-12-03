@@ -30,7 +30,7 @@ Inspired by the proven microkernel message-passing architecture of QNX, SRR mode
 
 * **Symmetric Mental Model:** Call `srr_send()` from a C thread, a Python script, or an Erlang actor; answer with `srr_reply()` from a background Linux daemon or a cooperative loop on an Arduino. The semantics, framing, and error codes are identical.
 * **Deterministic Single-Winner State Machine:** A transaction completes exactly once. If a timeout fires, any subsequent late reply is discarded cleanly—it will never corrupt future transactions. Disconnections immediately unblock pending callers without deadlocks.
-* **Zero Heap on Bare Metal:** The embedded profiles operate entirely on statically allocated memory buffers. The AVR profile uses ~335 B of static RAM (~150 B with `-DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_SERVER_ONLY`) and ~4 KB of flash (~2.8 KB server-only), running directly on an ATmega328P.
+* **Zero Heap on Bare Metal:** The embedded profiles operate entirely on statically allocated memory buffers. The AVR profile uses 335 B of static RAM (208 B with `-DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_MAX_SERVICES=1 -DSRR_TINY_SERVER_ONLY`) and ~4.0 KB of flash (~3.1 KB server-only), running directly on an ATmega328P.
 * **Microsecond Speed:** **6.7 µs** in-process latency (446,000 ops/s multi-threaded), **17 µs** over Unix Domain Sockets, and **40 nanosecond** queue-full rejections.
 
 ---
@@ -301,7 +301,7 @@ When a server dequeues a request from `srr_receive(chan, &req)`, the client is s
 |---|---|---|:---:|:---:|:---:|:---:|
 | **Full** | Linux, macOS, Windows | `pthread` / Win32 | Dynamic (`malloc`) | ~14 KB | ~18 KB | Configurable |
 | **Compact** | RP2040 Raspberry Pi Pico | Cooperative main-loop | **Zero** | ~2 KB | ~4.1 KB | 512 B |
-| **Tiny** | AVR ATmega328P (Arduino) | Cooperative main-loop | **Zero** | **335 B (AVR) / 416 B (Host)** | **~1.8 KB** | 32 B |
+| **Tiny** | AVR ATmega328P (Arduino) | Cooperative main-loop | **Zero** | **335 B (AVR) / 208 B (server-only)** | **~4.0 KB (~3.1 KB server-only)** | 32 B |
 | **RTOS** | ESP32 (ESP-IDF) | FreeRTOS tasks/mutexes | FreeRTOS Init Heap | ~8 KB | ~2.7 KB | Configurable |
 | **Multi-Cog**| Parallax Propeller P1 | 8-Cog Hub RAM mailbox | **Zero** | **~1.1 KB** | **~2.5 KB** | 64 B |
 
