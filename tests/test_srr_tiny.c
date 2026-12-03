@@ -143,6 +143,55 @@ static void test_tiny_client_and_pulse(void) {
     printf("  AVR Tiny client transaction verified (PONG).\n");
 }
 
+static int pulse_rx_handler(
+    uint16_t service_id,
+    uint16_t operation_id,
+    const uint8_t *req,
+    uint8_t req_len,
+    uint8_t *reply,
+    uint8_t reply_cap,
+    uint8_t *out_reply_len,
+    void *user_data)
+{
+    (void)reply; (void)reply_cap; (void)out_reply_len;
+    int *hit = (int *)user_data;
+    if (service_id == 9 && operation_id == 3 && req_len == 2 && req[0] == 13 && req[1] == 1) {
+        *hit = 1;
+    }
+    return 0;
+}
+
+static void test_tiny_incoming_pulse(void) {
+    tiny_tx_mock_t mock_tx = { .len = 0 };
+    srr_tiny_endpoint_t ep;
+    int hit = 0;
+
+    srr_tiny_init(&ep, 0xA003, tiny_mock_tx, &mock_tx);
+    assert(srr_tiny_register_service(&ep, 9, pulse_rx_handler, &hit) == 0);
+
+    srr_wire_header_t phdr = {
+        .magic = SRR_WIRE_MAGIC,
+        .version = SRR_WIRE_VERSION,
+        .msg_type = SRR_WIRE_PULSE,
+        .session_id = 0xA003,
+        .trans_id = 0,
+        .service_id = 9,
+        .operation_id = 3,
+        .payload_len = 2
+    };
+    uint8_t gpio_cmd[2] = { 13, 1 };
+    uint8_t frame[128];
+    size_t flen = srr_wire_encode_frame(&phdr, gpio_cmd, sizeof(gpio_cmd), frame, sizeof(frame));
+    assert(flen > 0);
+
+    for (size_t i = 0; i < flen; i++) {
+        srr_tiny_feed_byte(&ep, frame[i]);
+    }
+    assert(hit == 1);
+    assert(mock_tx.len == 0); /* Pulse must not send a reply */
+    printf("  AVR Tiny incoming pulse dispatch verified (GPIO 13=1, 0 reply bytes).\n");
+}
+
 int main(void) {
     printf("=========================================\n");
     printf("SRR AVR Tiny Profile Unit Test Suite\n");
@@ -150,6 +199,7 @@ int main(void) {
 
     test_tiny_server_dispatch();
     test_tiny_client_and_pulse();
+    test_tiny_incoming_pulse();
 
     printf("\nAll AVR Tiny Profile tests PASSED!\n");
     return 0;
