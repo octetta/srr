@@ -13,8 +13,8 @@ This document specifies the resource budgets, design constraints, and build proc
 | **Dynamic Allocation** | Optional (at initialization) | **Zero (100% Static)** | **Zero (100% Static)** | FreeRTOS Heap (task stack) |
 | **Max Payload Size** | Configurable (up to 64 KB+) | Configurable (e.g. 512 B) | **32 Bytes** | Configurable (e.g. 2 KB) |
 | **Max Concurrent Transactions** | Bounded Queue (64+) | 4 Concurrent | **1 Outstanding** | 4 Concurrent |
-| **Static RAM Footprint** | ~14 KB | ~2 KB | **~392 Bytes** | ~8 KB |
-| **Code Footprint (.text)** | ~18 KB | ~4.1 KB | **~2.8 KB** | ~2.7 KB |
+| **Static RAM Footprint** | ~14 KB | ~2 KB | **337 B (default) / 126 B (compact-only)** | ~8 KB |
+| **Code Footprint (.text)** | ~18 KB | ~4.1 KB | **4828 B (default) / 2542 B (compact-only)** | ~2.7 KB |
 | **Framing & Checksum** | COBS + CRC-16-CCITT | COBS + CRC-16-CCITT | COBS + CRC-16-CCITT | COBS + CRC-16-CCITT |
 | **Wire Interoperability** | 100% Interoperable | 100% Interoperable | 100% Interoperable | 100% Interoperable |
 
@@ -22,18 +22,18 @@ This document specifies the resource budgets, design constraints, and build proc
 
 ## 2. AVR Tiny Profile (`srr_tiny.h` / `srr_tiny.c`)
 
-### Hardware Budget
-- **Target Device:** Microchip ATmega328P (Arduino Uno, Nano, Pro Mini).
-- **RAM Budget:** 2,048 Bytes SRAM total.
-  - SRR Tiny Endpoint: **~392 Bytes** (~19% of total RAM).
-  - Headroom for user application & stack: **~1,656 Bytes** (~81%).
-- **Flash Budget:** 32,768 Bytes Flash total.
-  - SRR Wire + Tiny code: **~5.5 KB** (~17% of total Flash).
+### Hardware Budget (`avr-gcc 7.3.0 -mmcu=atmega328p -Os -fstack-usage`)
+- **Target Device:** Microchip ATmega328P (Arduino Uno, Nano, Pro Mini — 2,048 B SRAM / 32,256 B app Flash).
+- **Default Dual-Profile (`32 B` payload, `4` services, client+server):** `337 B` endpoint (`+8 B` `s_next_tid`), `252 B` peak call-chain stack, `4828 B` flash (`srr_wire + srr_tiny`).
+- **Server-Only Dual (`-DSRR_TINY_SERVER_ONLY -DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_MAX_SERVICES=1`):** `210 B` endpoint, `252 B` peak stack, `3688 B` flash.
+- **Server-Only + Compact-Only (`+ -DSRR_WIRE_COMPACT_ONLY`):** **`126 B`** endpoint, **`173 B`** peak stack, **`2542 B`** library flash (**`4122 B` flash / `310 B` globals** whole Arduino Uno sketch incl. Core + `Serial`).
 
-### Design Rules
+### Design Rules & Field Gotchas
 1. **Single Outstanding Transaction:** Only one client request may be in-flight at any time. If `srr_tiny_begin_request()` is called while a transaction is pending, it returns `0` (busy).
-2. **Payload Clamp:** Application requests or replies exceeding 32 bytes are safely rejected without buffer overflow.
-3. **Interrupt-Driven RX:** In AVR applications, incoming bytes from `USART_RX_vect` are pushed into a ring buffer or directly fed via `srr_tiny_feed_byte()`.
+2. **Payload Clamp:** Application requests or replies exceeding `SRR_TINY_MAX_PAYLOAD` (32 B default, 16 B trimmed) are safely rejected without buffer overflow.
+3. **Use Arduino `Serial` (ISR-backed) or a UART RX ring buffer:** Do not poll bare `UDR0` across frame decoding; `Serial.available()` / `Serial.read()` drains the interrupt ring cleanly.
+4. **Reject UART pins D0/D1 in GPIO handlers:** On ATmega328P, pins `0` (RX) and `1` (TX) carry the SRR Wire stream; reject digital/PWM ops on pins `0` and `1` with an error reply.
+5. **Uno/Nano DTR Auto-Reset:** Opening the USB serial port toggles DTR and resets the AVR (~1.5–2 s bootloader); host clients should retry `PING` on open until `"PONG"` arrives.
 
 ### AVR Build & Integration Example
 ```c

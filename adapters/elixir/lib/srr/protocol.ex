@@ -47,7 +47,7 @@ defmodule SRR.Protocol do
                      flags::32-little, trans_id::64-little, payload_len::32-little,
                      rest::binary>>) do
     if byte_size(rest) >= payload_len do
-      <<payload::binary-size(payload_len), remaining::binary>> = rest
+      <<payload::binary-size(^payload_len), remaining::binary>> = rest
       frame = %{
         type: decode_msg_type(type),
         flags: flags,
@@ -60,7 +60,7 @@ defmodule SRR.Protocol do
     end
   end
 
-  def decode_frame(<<_bad_magic::32-little, _/binary>>), do: {:error, :bad_magic}
+  def decode_frame(<<_bad_magic::32-little, _::binary>>), do: {:error, :bad_magic}
   def decode_frame(_incomplete), do: {:more, 24}
 
   defp decode_msg_type(@msg_hello), do: :hello
