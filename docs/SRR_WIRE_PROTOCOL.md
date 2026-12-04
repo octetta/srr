@@ -118,4 +118,51 @@ A parser must accept bytes arriving across arbitrary chunk boundaries:
 2. **`COLLECT`:** Accumulating incoming bytes into buffer until `0x00` delimiter is reached.
 3. **`DECODE`:** Decoding COBS in-place.
 4. **`VERIFY`:** Validating CRC-16. If invalid, frame is dropped.
+
+---
+
+## 6. Compact Profile (4-Byte Header)
+
+The **Compact profile** reduces per-frame header overhead from **32 bytes to 4 bytes** for bandwidth- and RAM-constrained links (such as 8-bit AVR UARTs) while remaining 100% interoperable on the same wire with the full 32-byte header.
+
+### 6.1 Design Decisions (Ambiguity Resolutions)
+1. **Valid message types:** Only `msg_type` values `1..7` (`0xA1..0xA7`) are valid compact discriminators. Byte `0xA0` (`msg_type == 0`) or `0xA8..0xAF` MUST be rejected as malformed.
+2. **ID range (`service_id`, `operation_id`):** Both IDs MUST be `< 256` (`0..255`). Encoders MUST NOT silently truncate IDs `>= 256`; a compact encoder MUST fail (return `0` / error), and a dual-profile sender MAY fall back to the full 32-byte profile when an ID `>= 256` is used.
+3. **`ERROR` code representation:** On the wire, a compact `SRR_WIRE_ERROR` frame carries the 8-bit error code as a **1-byte payload** (`[err_code]`). When encoding `SRR_WIRE_ERROR` in compact mode with `payload_len == 0`, the encoder emits `[flags & 0xFF]` as that 1-byte payload. On decode, the receiver populates `flags = payload[0]` and sets `payload_len = 0` so upper layers see the same header semantics as the full profile (if a compact `ERROR` arrives with 0 payload bytes, `flags` defaults to `0`).
+4. **Decoded header synthesis:** Receivers decoding a compact frame synthesize `magic = SRR_WIRE_MAGIC` (`0x53525231`), `version = SRR_WIRE_VERSION` (`1`), `reserved = 0`, `session_id = 0`, `flags = 0` (except `ERROR`), and `trans_id = byte3` (`0..255`).
+5. **Transaction ID widening & window:** A compact sender transmits `trans_id & 0xFF` and tracks outstanding requests in a pending map keyed by that 8-bit ID (max **128** outstanding). A sender MUST NOT issue a new request whose `trans_id & 0xFF` collides with an in-flight request.
+6. **Profile selection:** Servers reply in the same profile the incoming request used (no handshake needed). One-way `PULSE` frames use the sender's configured profile.
+
+### 6.2 Wire Discriminator
+After COBS decoding, receivers inspect **byte 0**:
+- `0x31`: **Full profile** (little-endian `"SRR1"` magic `0x53525231` starts with `'1'` = `0x31`).
+- `0xA1..0xA7`: **Compact profile** (`0xA0 | msg_type` for `msg_type` in `1..7`).
+- Any other first byte MUST be rejected as malformed.
+
+Receivers supporting dual-profile operation MUST accept both discriminators on the same stream.
+
+### 6.3 Compact Frame Layout
+
+```text
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+| 0xA0|msg_type |  service_id   | operation_id  | trans_id[7:0] |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                   Payload Bytes (0..N bytes) ...              |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|            CRC-16             |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+```
+
+| Offset | Field | Type | Description |
+|:---:|---|:---:|---|
+| 0 | `tag_type` | `uint8_t` | `0xA0 \| msg_type` (`0xA1..0xA7`) |
+| 1 | `service_id` | `uint8_t` | Service ID (`0..255`) |
+| 2 | `operation_id` | `uint8_t` | Operation ID (`0..255`) |
+| 3 | `trans_id_lo` | `uint8_t` | Low 8 bits of transaction ID (`trans_id & 0xFF`) |
+| 4 | `payload` | `uint8_t[]` | Application payload (`L = decoded_len - 4 - 2`); for `ERROR`, 1-byte error code |
+| 4+L | `crc16` | `uint16_t` | Little-endian CRC-16-CCITT (False) over bytes `0..(4+L-1)` |
+
+Total unencoded header size = **4 bytes** + **2 bytes CRC** = **6 bytes** minimum frame (vs. 34 bytes in the full profile). COBS encoding and trailing `0x00` delimiter are identical to Section 1.1.
 5. **`DISPATCH`:** Parsing header fields and delivering to SRR core.
