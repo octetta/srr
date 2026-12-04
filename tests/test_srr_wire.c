@@ -183,6 +183,144 @@ static void test_arbitrary_chunking_and_multiple_frames(void) {
     printf("PASS\n");
 }
 
+static srr_parser_status_t feed_all(srr_wire_parser_t *p, const uint8_t *buf, size_t len, srr_wire_header_t *hdr, const uint8_t **pl) {
+    srr_parser_status_t last = SRR_PARSER_NEED_MORE;
+    for (size_t i = 0; i < len; i++) {
+        last = srr_wire_parser_feed_byte(p, buf[i], hdr, pl);
+        if (last != SRR_PARSER_NEED_MORE) {
+            return last;
+        }
+    }
+    return last;
+}
+
+static void test_compact_roundtrip_and_interop(void) {
+    printf("[TEST] Compact profile round-trip & dual-profile interop... ");
+    uint8_t rx_buf[256], dec_buf[256];
+    srr_wire_parser_t p;
+    srr_wire_parser_init(&p, rx_buf, sizeof(rx_buf), dec_buf, sizeof(dec_buf));
+
+    /* Compact GPIO_WRITE request: svc=1, op=3, tid=0x1234 (low byte 0x34), payload={13, 1} */
+    srr_wire_header_t hdr = {
+        .magic = SRR_WIRE_MAGIC, .version = SRR_WIRE_VERSION,
+        .msg_type = SRR_WIRE_REQUEST, .service_id = 1, .operation_id = 3,
+        .trans_id = 0x1234
+    };
+    uint8_t payload[2] = { 13, 1 };
+    uint8_t cframe[64];
+    size_t clen = srr_wire_encode_compact_frame(&hdr, payload, 2, cframe, sizeof(cframe));
+    assert(clen == 10); /* 4 hdr + 2 payload + 2 crc + 1 cobs + 1 delim = 10 B */
+
+    srr_wire_header_t out;
+    const uint8_t *out_pl = NULL;
+    assert(feed_all(&p, cframe, clen, &out, &out_pl) == SRR_PARSER_FRAME_READY);
+    assert(p.last_profile == SRR_WIRE_PROFILE_COMPACT);
+    assert(out.msg_type == SRR_WIRE_REQUEST);
+    assert(out.service_id == 1 && out.operation_id == 3);
+    assert(out.trans_id == 0x34);
+    assert(out.payload_len == 2 && out_pl[0] == 13 && out_pl[1] == 1);
+
+    /* Followed immediately by a full-profile frame on the same parser */
+    uint8_t fframe[128];
+    size_t flen = srr_wire_encode_frame(&hdr, payload, 2, fframe, sizeof(fframe));
+    assert(flen == 38); /* 32 hdr + 2 payload + 2 crc + 1 cobs + 1 delim = 38 B */
+    assert(feed_all(&p, fframe, flen, &out, &out_pl) == SRR_PARSER_FRAME_READY);
+    assert(p.last_profile == SRR_WIRE_PROFILE_FULL);
+    assert(out.trans_id == 0x1234);
+
+    /* Service or op >= 256 must be rejected by compact encoder */
+    srr_wire_header_t bad_id = hdr;
+    bad_id.service_id = 256;
+    assert(srr_wire_encode_compact_frame(&bad_id, payload, 2, cframe, sizeof(cframe)) == 0);
+    bad_id.service_id = 1;
+    bad_id.operation_id = 256;
+    assert(srr_wire_encode_compact_frame(&bad_id, payload, 2, cframe, sizeof(cframe)) == 0);
+
+    printf("PASS\n");
+}
+
+static void test_compact_error_and_tid_wrap(void) {
+    printf("[TEST] Compact ERROR code & 8-bit trans_id wrap... ");
+    uint8_t rx_buf[128], dec_buf[128];
+    srr_wire_parser_t p;
+    srr_wire_parser_init(&p, rx_buf, sizeof(rx_buf), dec_buf, sizeof(dec_buf));
+
+    srr_wire_header_t ehdr = {
+        .magic = SRR_WIRE_MAGIC, .version = SRR_WIRE_VERSION,
+        .msg_type = SRR_WIRE_ERROR, .flags = 7,
+        .service_id = 1, .operation_id = 5, .trans_id = 256 /* wraps to 0 */
+    };
+    uint8_t eframe[32];
+    size_t elen = srr_wire_encode_compact_frame(&ehdr, NULL, 0, eframe, sizeof(eframe));
+    assert(elen == 9); /* 4 hdr + 1 err_byte + 2 crc + 1 cobs + 1 delim = 9 B */
+
+    srr_wire_header_t out;
+    const uint8_t *out_pl = NULL;
+    assert(feed_all(&p, eframe, elen, &out, &out_pl) == SRR_PARSER_FRAME_READY);
+    assert(out.msg_type == SRR_WIRE_ERROR);
+    assert(out.flags == 7);
+    assert(out.payload_len == 0);
+    assert(out.trans_id == 0);
+
+    /* 255 -> 256 -> 257 wraparound */
+    for (uint64_t tid = 254; tid <= 258; tid++) {
+        srr_wire_header_t th = { .msg_type = SRR_WIRE_REQUEST, .service_id = 1, .operation_id = 1, .trans_id = tid };
+        uint8_t tf[32];
+        size_t tl = srr_wire_encode_compact_frame(&th, NULL, 0, tf, sizeof(tf));
+        assert(tl == 8);
+        assert(feed_all(&p, tf, tl, &out, &out_pl) == SRR_PARSER_FRAME_READY);
+        assert(out.trans_id == (tid & 0xFFU));
+    }
+
+    printf("PASS\n");
+}
+
+static void test_compact_first_byte_fuzz_and_errors(void) {
+    printf("[TEST] First-byte discrimination fuzz, bad CRC, truncated frames... ");
+    uint8_t rx_buf[128], dec_buf[128];
+    srr_wire_parser_t p;
+    srr_wire_parser_init(&p, rx_buf, sizeof(rx_buf), dec_buf, sizeof(dec_buf));
+    srr_wire_header_t out;
+    const uint8_t *out_pl = NULL;
+
+    /* Fuzz all 256 possible first bytes in a 6-byte raw frame (4 hdr + 2 crc) with valid CRC */
+    for (int b = 0; b < 256; b++) {
+        uint8_t raw[6] = { (uint8_t)b, 1, 2, 3, 0, 0 };
+        uint16_t crc = srr_crc16(raw, 4, 0xFFFF);
+        raw[4] = (uint8_t)(crc & 0xFF);
+        raw[5] = (uint8_t)(crc >> 8);
+        uint8_t frame[16];
+        size_t cobs = srr_cobs_encode(raw, 6, frame, sizeof(frame) - 1);
+        frame[cobs++] = 0x00;
+
+        srr_parser_status_t st = feed_all(&p, frame, cobs, &out, &out_pl);
+        if (b >= 0xA1 && b <= 0xA7) {
+            assert(st == SRR_PARSER_FRAME_READY);
+            assert(p.last_profile == SRR_WIRE_PROFILE_COMPACT);
+        } else {
+            /* 0x31 is rejected too because 6 bytes < 34-byte full minimum */
+            assert(st == SRR_PARSER_ERR_MALFORMED);
+        }
+    }
+
+    /* Truncated 5-byte raw frame -> ERR_MALFORMED */
+    uint8_t short_raw[5] = { 0xA2, 1, 2, 3, 4 };
+    uint8_t short_frame[16];
+    size_t slen = srr_cobs_encode(short_raw, 5, short_frame, sizeof(short_frame) - 1);
+    short_frame[slen++] = 0x00;
+    assert(feed_all(&p, short_frame, slen, &out, &out_pl) == SRR_PARSER_ERR_MALFORMED);
+
+    /* Bad CRC on valid compact frame -> ERR_CRC */
+    srr_wire_header_t hdr = { .msg_type = SRR_WIRE_REQUEST, .service_id = 1, .operation_id = 1, .trans_id = 1 };
+    uint8_t cf[32];
+    size_t cl = srr_wire_encode_compact_frame(&hdr, NULL, 0, cf, sizeof(cf));
+    assert(cl > 2);
+    cf[cl - 2] ^= 0x01;
+    assert(feed_all(&p, cf, cl, &out, &out_pl) == SRR_PARSER_ERR_CRC);
+
+    printf("PASS\n");
+}
+
 int main(void) {
     printf("=== SRR Wire Protocol & COBS Tests ===\n");
     test_crc16_vectors();
@@ -190,6 +328,9 @@ int main(void) {
     test_wire_frame_encoding_and_chunking();
     test_crc_corruption_detection();
     test_arbitrary_chunking_and_multiple_frames();
+    test_compact_roundtrip_and_interop();
+    test_compact_error_and_tid_wrap();
+    test_compact_first_byte_fuzz_and_errors();
     printf("All wire protocol tests passed!\n");
     return 0;
 }

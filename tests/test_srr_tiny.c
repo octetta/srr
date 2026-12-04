@@ -192,6 +192,72 @@ static void test_tiny_incoming_pulse(void) {
     printf("  AVR Tiny incoming pulse dispatch verified (GPIO 13=1, 0 reply bytes).\n");
 }
 
+static int compact_pong_handler(
+    uint16_t service_id,
+    uint16_t operation_id,
+    const uint8_t *req,
+    uint8_t req_len,
+    uint8_t *reply,
+    uint8_t reply_cap,
+    uint8_t *out_reply_len,
+    void *user_data)
+{
+    (void)service_id; (void)operation_id; (void)req; (void)req_len; (void)user_data;
+    if (reply && reply_cap >= 4) {
+        memcpy(reply, "PONG", 4);
+        *out_reply_len = 4;
+        return 0;
+    }
+    return -1;
+}
+
+static void test_tiny_compact_profile_reply_and_error(void) {
+    tiny_tx_mock_t srv_tx = { .len = 0 };
+    srr_tiny_endpoint_t srv;
+    srr_tiny_init(&srv, 1, tiny_mock_tx, &srv_tx);
+    assert(srr_tiny_register_service(&srv, 2, compact_pong_handler, NULL) == 0);
+
+    /* Send a compact request: server must reply in compact profile (first decoded byte 0xA3) */
+    srr_wire_header_t req = {
+        .msg_type = SRR_WIRE_REQUEST,
+        .service_id = 2,
+        .operation_id = 1,
+        .trans_id = 0x105 /* wraps to 0x05 */
+    };
+    uint8_t frame[64];
+    size_t flen = srr_wire_encode_compact_frame(&req, NULL, 0, frame, sizeof(frame));
+    assert(flen == 8);
+    for (size_t i = 0; i < flen; i++) {
+        srr_tiny_feed_byte(&srv, frame[i]);
+    }
+
+    assert(srv_tx.len == 12); /* 4 hdr + 4 "PONG" + 2 crc + 1 cobs + 1 delim = 12 B */
+    uint8_t rx_buf[64], dec_buf[64];
+    srr_wire_parser_t p;
+    srr_wire_parser_init(&p, rx_buf, sizeof(rx_buf), dec_buf, sizeof(dec_buf));
+    srr_wire_header_t rep;
+    const uint8_t *pl = NULL;
+    srr_parser_status_t st = SRR_PARSER_NEED_MORE;
+    for (size_t i = 0; i < srv_tx.len; i++) {
+        st = srr_wire_parser_feed_byte(&p, srv_tx.buf[i], &rep, &pl);
+    }
+    assert(st == SRR_PARSER_FRAME_READY);
+    assert(p.last_profile == SRR_WIRE_PROFILE_COMPACT);
+    assert(rep.msg_type == SRR_WIRE_REPLY);
+    assert(rep.trans_id == 0x05);
+    assert(rep.payload_len == 4 && memcmp(pl, "PONG", 4) == 0);
+
+    /* Unknown service in compact mode -> compact ERROR (9 B) */
+    srv_tx.len = 0;
+    req.service_id = 99;
+    flen = srr_wire_encode_compact_frame(&req, NULL, 0, frame, sizeof(frame));
+    for (size_t i = 0; i < flen; i++) {
+        srr_tiny_feed_byte(&srv, frame[i]);
+    }
+    assert(srv_tx.len == 9);
+    printf("  AVR Tiny compact profile reply & error verified (12 B reply, 9 B error).\n");
+}
+
 int main(void) {
     printf("=========================================\n");
     printf("SRR AVR Tiny Profile Unit Test Suite\n");
@@ -200,6 +266,7 @@ int main(void) {
     test_tiny_server_dispatch();
     test_tiny_client_and_pulse();
     test_tiny_incoming_pulse();
+    test_tiny_compact_profile_reply_and_error();
 
     printf("\nAll AVR Tiny Profile tests PASSED!\n");
     return 0;
