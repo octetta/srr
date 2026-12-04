@@ -580,3 +580,10 @@ make win32
 - **[Architectural Decisions Log](docs/SRR_DECISIONS.md):** Key design choices, trade-offs, and resolutions.
 - **[Test Plan & Verification Matrix](docs/SRR_TEST_PLAN.md):** Concurrency, race, fuzzing, and fault-injection matrix.
 - **[Implementation Roadmap](docs/SRR_IMPLEMENTATION_PLAN.md):** Phased milestone breakdown across stages.
+
+---
+
+## License & Origin
+
+- **SPDX-License-Identifier:** `MIT` — see [`LICENSE`](LICENSE).
+- **Clean-room origin:** Inspired by QNX's Send/Receive/Reply (SRR) IPC model, with **zero QNX code present**. Resurrected and extended (including the 4-byte compact wire profile and multi-target transports) by **Joseph Ellis Stewart** (`octetta` on GitHub / LinkedIn).
