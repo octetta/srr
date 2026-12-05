@@ -116,9 +116,45 @@ For byte-constrained links (e.g., 8-bit AVR UART), the compact profile shrinks t
 
 ## 5. COBS Framing & CRC-16-CCITT
 
-- **COBS:** Every `[header][payload][CRC-16]` packet on a byte stream is COBS-encoded and terminated with `0x00`. Zero bytes never appear inside a valid packet, allowing arbitrary chunking (`HUNT` -> `COLLECT` until `0x00` -> `DECODE` -> `VERIFY CRC` -> `DISPATCH`).
-- **CRC-16-CCITT (False):** Polynomial `0x1021`, initial value `0xFFFF`, no reflection, no XOR-out.
+- **COBS (Serial / UART / stdio streams):** Every `[header][payload][CRC-16]` packet on a byte stream is COBS-encoded and terminated with `0x00`. Zero bytes never appear inside a valid packet, allowing arbitrary chunking (`HUNT` -> `COLLECT` until `0x00` -> `DECODE` -> `VERIFY CRC` -> `DISPATCH`).
+- **UDP Datagrams (`srr_udp`):** UDP already preserves packet boundaries, so datagrams are sent **raw without COBS or `0x00`**: `[32-byte header][payload][2-byte CRC-16 LE]`.
+- **Endianness & CRC-16-CCITT (False):** All multi-byte integers (`magic`, `version`, `msg_type`, `flags`, `service_id`, `operation_id`, `session_id`, `trans_id`, `payload_len`, and `crc16`) are **little-endian** (least-significant byte first). CRC-16 uses polynomial `0x1021`, initial value `0xFFFF`, no reflection, no XOR-out.
   - `"123456789"` -> `0x29B1`
   - `"SRR1"` -> `0x1426`
 
 Canonical cross-language test vectors live in `tests/vectors.json` and `tests/conformance/vectors.json`, verified by `make test-conformance` (C, Python, Perl, Go, Node.js, Ruby, PHP) and `srr_wire` ExUnit tests.
+
+---
+
+## 6. Byte-by-Byte Walkthroughs (For Non-C Implementers)
+
+All examples below are verified against `SRR.Wire` and `srr_wire.c`:
+
+### A. Compact Serial Request: `GPIO_WRITE(pin=13, val=1)` (`10 bytes` on wire)
+1. **Header + Payload (`6 B`):**
+   - `A2` (`0xA0 | 2` = `REQUEST`)
+   - `01` (`service_id = 1`)
+   - `03` (`operation_id = 3`)
+   - `01` (`trans_id & 0xFF = 1`)
+   - `0D 01` (`payload = [13, 1]`)
+2. **Append CRC-16 (`2 B`, little-endian):** `crc16(A2 01 03 01 0D 01) = 0x04B8` -> `B8 04`
+3. **COBS + `0x00` delimiter (`10 B` total):**
+   ```text
+   09  A2 01 03 01  0D 01  B8 04  00
+   ^   └─4B hdr──┘  └─pl┘  └crc┘  └delimiter
+   └─ COBS code (9 bytes follow before implicit zero)
+   ```
+
+### B. Full Serial Request: `PING` (`36 bytes` on wire)
+- `service_id = 1`, `operation_id = 1`, `session_id = 1`, `trans_id = 1`, `payload = <<>>`:
+  ```text
+  06 31 52 52 53 01 02 02 01 01 02 01 02 01 01 01 02 01 01 01 02 01 01 01 01 01 01 01 01 01 01 01 03 14 4F 00
+  ```
+  Notice `31 52 52 53` is `"SRR1"` (`0x53525231` little-endian) after COBS encodes the zeros inside the 32-byte header.
+
+### C. UDP Datagram: `SID WRITE_REG(0x18, 0x0F)` (`36 bytes`, no COBS)
+- `service_id = 0x0050`, `operation_id = 1`, `session_id = 1`, `trans_id = 1`, `payload = <<0x18, 0x0F>>`:
+  ```text
+  31 52 52 53  01 00  02 00  00 00  50 00  01 00  00 00  01 00 00 00  01 00 00 00 00 00 00 00  02 00 00 00  18 0F  0F D9
+  └─"SRR1"──┘  └ver┘  └REQ┘  └flg┘  └svc┘  └─op┘  └res┘  └─session─┘  └───────trans_id────────┘  └─plen=2──┘  └─pl─┘  └CRC─┘
+  ```

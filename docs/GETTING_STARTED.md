@@ -2,16 +2,20 @@
 
 This guide walks you through building concurrent, message-driven C applications with **SRR (Send / Receive / Reply)**.
 
+> **Coming from Elixir, Python, Go, or JS?** You don't need to write C to talk to an SRR device or service:
+> - **Elixir / BEAM:** See [`octetta/srr_wire`](https://github.com/octetta/srr_wire) (`Mix.install([{:srr_wire, github: "octetta/srr_wire"}])`).
+> - **Byte-by-byte wire layout:** See [`docs/WIRE_PROTOCOL.md`](WIRE_PROTOCOL.md) for annotated Full (`32B`), Compact (`4B`), and UDP hex examples.
+
 ---
 
 ## What SRR Is Good For & How to Use It
 
 ### Why Use SRR in Your System?
-* **One Contract for Polyglot Software & Hardware:** The exact same Send / Receive / Reply code connects high-level host software (Go, Python, Node, Erlang) to C background services and microcontrollers (Pico, AVR, ESP32).
+* **One Contract for Polyglot Software & Hardware:** The exact same Send / Receive / Reply code connects high-level host software (Elixir, Go, Python, Node, Erlang) to C background services and microcontrollers (Pico, AVR, ESP32, Propeller P1).
 * **Message-Oriented, Never Stream-Oriented:** Delivers discrete, all-or-nothing message packets. You never write partial read loops, track byte counters, or parse delimiters.
 * **Immune to the Stale-Reply Trap:** Unlike raw sockets where timed-out requests leave behind stale responses that corrupt future reads, SRR's single-winner state machine automatically discards late replies by transaction ID.
-* **Message Passing Without Mutexes:** Like Go channels or Erlang mailboxes, SRR replaces complex mutex lock orchestration with clean, channel-based message passing (`6.7 µs` in-process).
-* **Zero-Heap Microcontroller Profiles:** Runs without dynamic heap memory (`malloc`), fitting into as little as 335 bytes of RAM on an 8-bit Arduino.
+* **Message Passing Without Mutexes:** Like Go channels or Erlang mailboxes, SRR replaces complex mutex lock orchestration with clean, channel-based message passing (`~7.6 µs` in-process on Linux x86_64).
+* **Zero-Heap Microcontroller Profiles:** Runs without dynamic heap memory (`malloc`), fitting into `126–337 bytes` of static RAM on an 8-bit Arduino.
 
 ### The Core Interaction Model
 
