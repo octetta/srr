@@ -559,21 +559,12 @@ make win32
 
 ## Documentation Index
 
-- **[Protocol Conformance Specification](docs/PROTOCOL_CONFORMANCE.md):** Formal specification distinguishing 24-byte IPC streaming framing from 32-byte Device Wire framing, byte ordering, CRC-16, COBS, and cross-language conformance matrix.
-- **[Platform Verification & Resource Report](docs/PLATFORM_VERIFICATION.md):** Truthful resource budgets, compiler reports, and distinction between host emulation and physical target hardware for RP2040 Pico, ESP32, AVR, and Parallax P1.
-- **[Emulators, Virtual Targets & FFI Guide](docs/EMULATORS_AND_VIRTUAL_TARGETS.md):** How to run AVR (simavr), Pico, ESP32, and Parallax P1 (Spin/spinsim) on Fedora without physical hardware, plus scripting FFI guide (`libsrr.so`).
-- **[Composing Distributed Systems with SRR](docs/COMPOSING_SYSTEMS_WITH_SRR.md):** Complete architectural guide on system topologies, dynamic resolvers, mesh federation, and real-world case studies (synthesizers, robotics, industrial control).
-- **[In-Browser High-Performance IPC: SRR over WebAssembly and Web Workers](docs/WASM_WEB_WORKERS_SRR.md):** Architectural guide on running SRR in web browsers over `SharedArrayBuffer` with Emscripten `-pthread`, comparative analysis against `postMessage()`, `Comlink`, and Transferable Objects, and zero-GC guarantees.
+- **[Getting Started Guide](docs/GETTING_STARTED.md):** Tutorial covering threads, local IPC, struct/union dispatch, timeouts, pulses, and language adapters.
+- **[Architecture Specification](docs/ARCHITECTURE.md):** Core abstractions, single-winner transaction state machine, transports, and teardown rules.
+- **[Wire Protocol & Conformance](docs/WIRE_PROTOCOL.md):** 24-byte IPC header, 32-byte Full & 4-byte Compact wire layouts, COBS, CRC-16-CCITT, and canonical test vectors.
+- **[C API Reference](docs/API_REFERENCE.md):** Function reference for Core, Wire, Serial, and Embedded APIs.
+- **[Embedded Profiles & Targets](docs/EMBEDDED_AND_TARGETS.md):** AVR Tiny (`126–337 B` RAM), RP2040 Pico, ESP32, Propeller P1 Multi-Cog / Spin SID, and host simulators.
 - **[BEAM Inter-Op Guide (Erlang / Elixir / Gleam)](adapters/beam/README.md):** Native Unix Domain Socket `gen_server`, port drivers, [`srr_wire`](https://github.com/octetta/srr_wire), and Gleam bitstring framing.
-- **[Scripting & Automation Guide](docs/SCRIPTING_AND_AUTOMATION.md):** Integration guide and examples for Bash, Python, Perl, Tcl, PHP, PowerShell, and Gforth.
-- **[Getting Started Guide](docs/GETTING_STARTED.md):** Introductory tutorial covering threads, IPC, BEAM, and WebAudio.
-- **[C API Reference](docs/API_REFERENCE.md):** Exhaustive function reference for Core, Wire, Serial, and Embedded APIs.
-- **[Architecture Specification](docs/ARCHITECTURE.md):** Detailed state machine and transport engineering guide.
-- **[Performance & Benchmark Report](docs/SRR_BENCHMARKS.md):** Detailed latency distributions, throughput tables, and memory analysis.
-- **[Embedded Profiles Specification](docs/SRR_EMBEDDED_PROFILES.md):** Detailed resource budgets and build guides for AVR Tiny and ESP32.
-- **[Parallax Propeller P1 Multi-Cog Architecture](docs/SRR_PROPELLER_P1.md):** Shared Hub RAM and Cog mailbox arbitration design.
-- **[Wire Protocol Specification](docs/SRR_WIRE_PROTOCOL.md):** Binary framing, COBS encoding, and CRC-16-CCITT algorithm definition.
-- **[Formal API Specification](docs/SRR_API_SPEC.md):** Behavioral contracts, ownership semantics, and concurrency rules.
 
 ---
 
