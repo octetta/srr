@@ -1,62 +1,7 @@
-# SRR for Elixir
+# Elixir Adapter (`srr_wire`)
 
-An idiomatic Elixir client and GenServer adapter for **SRR** (Synchronous Send / Receive / Reply message passing).
+The Elixir adapter now lives in its own standalone Mix/Hex repository:
 
----
-
-## Installation
-
-Add `srr` to your dependencies in `mix.exs`:
-
-```elixir
-def deps do
-  [
-    {:srr, "~> 0.1.0"}
-  ]
-end
-```
-
----
-
-## Usage
-
-### Supervised Worker in Application Supervision Tree
-```elixir
-children = [
-  {SRR.Client, "srr_synth"}
-]
-
-Supervisor.start_link(children, strategy: :one_for_one)
-```
-
-### Direct Call (Synchronous SRR)
-```elixir
-# Start client
-{:ok, client} = SRR.start_link("srr_synth")
-
-# Synchronous request/reply
-{:ok, reply} = SRR.call(client, "SET cutoff 1750.0\0")
-IO.puts("Received: #{reply}") # "OK cutoff=1750.0 Hz"
-
-# Asynchronous pulse (e.g. clock tick)
-:ok = SRR.pulse(client, 1, 16)
-
-# Disconnect
-SRR.stop(client)
-```
-
----
-
-## Error Handling
-
-Server error replies and transport errors are decoded directly into atoms:
-
-| SRR C Status | Elixir Error |
-|---|---|
-| `SRR_TIMEOUT` | `{:error, :timeout}` |
-| `SRR_CANCELLED` | `{:error, :cancelled}` |
-| `SRR_DISCONNECTED` | `{:error, :disconnected}` |
-| `SRR_SERVER_DIED` | `{:error, :server_died}` |
-| `SRR_CLOSED` | `{:error, :closed}` |
-| `SRR_QUEUE_FULL` | `{:error, :queue_full}` |
-| `SRR_TOO_LARGE` | `{:error, :too_large}` |
+- **Protocol & Client:** [`github.com/octetta/srr_wire`](https://github.com/octetta/srr_wire) (`SRR.Wire`, `SRR.Client`, `SRR.Transport.*`)
+- **AVR Arduino Demo:** [`github.com/octetta/srr-beam-avr`](https://github.com/octetta/srr-beam-avr)
+- **Propeller P1 SID Demo:** [`github.com/octetta/srr-beam-p1`](https://github.com/octetta/srr-beam-p1)

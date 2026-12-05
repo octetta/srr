@@ -219,12 +219,8 @@ test-valgrind: $(LIB) $(TEST_BINS)
 	@echo "All Valgrind checks passed with 0 errors and 0 leaks!"
 
 test-beam: examples beam
-	@echo "--- Running BEAM (Erlang, Elixir, Gleam) Integration Tests ---"
+	@echo "--- Running BEAM (Erlang, Gleam) Integration Tests ---"
 	python3 adapters/beam/test/test_beam_adapter.py
-	@if command -v mix >/dev/null 2>&1; then \
-		echo "Compiling Elixir package..."; \
-		(cd adapters/elixir && mix compile); \
-	fi
 	@if command -v gleam >/dev/null 2>&1; then \
 		echo "Checking Gleam package..."; \
 		(cd adapters/gleam && gleam check); \

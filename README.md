@@ -511,7 +511,7 @@ In addition to the C library (`libsrr.a`, `libsrr.so`), SRR provides first-class
 | **Perl** | [`adapters/perl/`](adapters/perl/) | Pure Perl client, zero CPAN | IPC (Unix Sockets), UDP, Pulses | Native Standard Library |
 | **PHP** | [`adapters/php/`](adapters/php/) | Pure PHP client, zero PECL | IPC (Unix Sockets), UDP, Pulses | Native Standard Library |
 | **Erlang (BEAM)** | [`adapters/beam/`](adapters/beam/) | OTP `gen_server`, Port Driver | IPC, Stdio Packet Bridge | Native OTP |
-| **Elixir** | [`adapters/elixir/`](adapters/elixir/) | Mix package, `GenServer` client | IPC (Unix Sockets), Pulses | Native BEAM |
+| **Elixir** | [`octetta/srr_wire`](https://github.com/octetta/srr_wire) | Standalone Hex/Mix package (`SRR.Wire`, `SRR.Client`, Full & Compact) | Serial, UDP, Port, FakeDevice | Native BEAM |
 | **Gleam** | [`adapters/gleam/`](adapters/gleam/) | Bitstring wire framing, type-safe RPC | IPC (Unix Sockets), Pulses | Native BEAM |
 
 See the [`examples/go/`](examples/go/) directory for runnable Go client and microservice server implementations.
@@ -559,8 +559,6 @@ make win32
 
 ## Documentation Index
 
-- **[Autonomous Agent Reference & Playbook (AGENTS.md)](AGENTS.md):** Definitive reference for AI coding agents and systems engineers covering architectural invariants, copy-paste platform code templates, payload limits across tiers, anti-patterns, and the S-Suite architectural roadmap (`srm`, `sio`, `snet`, `stmr`, `swasm`).
-- **[Correctness & Concurrency Audit Report](docs/CORRECTNESS_AUDIT.md):** Detailed analysis of resolved defects, concurrency state arbitration, lifetime rules, regression tests, and operational risk assessment.
 - **[Protocol Conformance Specification](docs/PROTOCOL_CONFORMANCE.md):** Formal specification distinguishing 24-byte IPC streaming framing from 32-byte Device Wire framing, byte ordering, CRC-16, COBS, and cross-language conformance matrix.
 - **[Platform Verification & Resource Report](docs/PLATFORM_VERIFICATION.md):** Truthful resource budgets, compiler reports, and distinction between host emulation and physical target hardware for RP2040 Pico, ESP32, AVR, and Parallax P1.
 - **[Emulators, Virtual Targets & FFI Guide](docs/EMULATORS_AND_VIRTUAL_TARGETS.md):** How to run AVR (simavr), Pico, ESP32, and Parallax P1 (Spin/spinsim) on Fedora without physical hardware, plus scripting FFI guide (`libsrr.so`).
@@ -577,9 +575,6 @@ make win32
 - **[Emulators & Virtual Targets Guide](docs/EMULATORS_AND_VIRTUAL_TARGETS.md):** Virtual simulation and testing across AVR, Pico, ESP32, and Propeller P1 (including the MOS 6581 SIDcog Resource Manager).
 - **[Wire Protocol Specification](docs/SRR_WIRE_PROTOCOL.md):** Binary framing, COBS encoding, and CRC-16-CCITT algorithm definition.
 - **[Formal API Specification](docs/SRR_API_SPEC.md):** Behavioral contracts, ownership semantics, and concurrency rules.
-- **[Architectural Decisions Log](docs/SRR_DECISIONS.md):** Key design choices, trade-offs, and resolutions.
-- **[Test Plan & Verification Matrix](docs/SRR_TEST_PLAN.md):** Concurrency, race, fuzzing, and fault-injection matrix.
-- **[Implementation Roadmap](docs/SRR_IMPLEMENTATION_PLAN.md):** Phased milestone breakdown across stages.
 
 ---
 
