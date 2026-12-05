@@ -564,6 +564,7 @@ make win32
 - **[Wire Protocol & Conformance](docs/WIRE_PROTOCOL.md):** 24-byte IPC header, 32-byte Full & 4-byte Compact wire layouts, COBS, CRC-16-CCITT, and canonical test vectors.
 - **[C API Reference](docs/API_REFERENCE.md):** Function reference for Core, Wire, Serial, and Embedded APIs.
 - **[Embedded Profiles & Targets](docs/EMBEDDED_AND_TARGETS.md):** AVR Tiny (`126–337 B` RAM), RP2040 Pico, ESP32, Propeller P1 Multi-Cog / Spin SID, and host simulators.
+- **[Future-Facing Transport Speculation](docs/FUTURE_TRANSPORTS.md):** Design notes on Bluetooth (SPP/BLE), USB (HID/Bulk/WebUSB), SPI/I²C, CAN-FD, `shm+eventfd`, and `rpmsg`.
 - **[BEAM Inter-Op Guide (Erlang / Elixir / Gleam)](adapters/beam/README.md):** Native Unix Domain Socket `gen_server`, port drivers, [`srr_wire`](https://github.com/octetta/srr_wire), and Gleam bitstring framing.
 
 ---
