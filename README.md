@@ -566,6 +566,7 @@ make win32
 - **[Embedded Profiles & Targets](docs/EMBEDDED_AND_TARGETS.md):** AVR Tiny (`126–337 B` RAM), RP2040 Pico, ESP32, Propeller P1 Multi-Cog / Spin SID, and host simulators.
 - **[Future-Facing Transport Speculation](docs/FUTURE_TRANSPORTS.md):** Design notes on Bluetooth (SPP/BLE), USB (HID/Bulk/WebUSB), SPI/I²C, CAN-FD, `shm+eventfd`, and `rpmsg`.
 - **[BEAM Inter-Op Guide (Erlang / Elixir / Gleam)](adapters/beam/README.md):** Native Unix Domain Socket `gen_server`, port drivers, [`srr_wire`](https://github.com/octetta/srr_wire), and Gleam bitstring framing.
+- **[ElixirConf Talk Slides (`srr-beam-avr/slides`)](https://github.com/octetta/srr-beam-avr/tree/main/slides):** Reveal.js deck (`R` for Presenter/Reader notes) covering SRR Wire, 8-bit AVR (`srr-beam-avr`), and Propeller P1 SID (`srr-beam-p1`).
 
 ---
 
