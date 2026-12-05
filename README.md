@@ -1,6 +1,6 @@
 # SRR: Synchronous Message Passing for Portable Concurrent Systems
 
-> **The missing interaction primitive for systems developers:** The exact same Send / Receive / Reply model whether you are passing commands across threads, local OS processes, or a serial wire to an 8-bit microcontroller.
+> **One Send / Receive / Reply + Pulse contract:** A small C99 library for passing framed messages across threads, local OS processes, UDP, and microcontroller serial links.
 
 ---
 
@@ -31,7 +31,7 @@ Inspired by the proven microkernel message-passing architecture of QNX, SRR mode
 * **Symmetric Mental Model:** Call `srr_send()` from a C thread, a Python script, or an Erlang actor; answer with `srr_reply()` from a background Linux daemon or a cooperative loop on an Arduino. The semantics, framing, and error codes are identical.
 * **Deterministic Single-Winner State Machine:** A transaction completes exactly once. If a timeout fires, any subsequent late reply is discarded cleanly—it will never corrupt future transactions. Disconnections immediately unblock pending callers without deadlocks.
 * **Zero Heap on Bare Metal:** The embedded profiles operate entirely on statically allocated memory buffers. On ATmega328P (`avr-gcc -Os`), the AVR Tiny profile uses `337 B` static RAM (`210 B` server-only `16B/1-svc`, **`126 B` with `-DSRR_WIRE_COMPACT_ONLY`**), `173 B` peak call-chain stack (`-fstack-usage`), and `~4.8 KB` flash (`~3.7 KB` server-only, **`2542 B` compact-only**).
-* **Microsecond Speed:** **6.7 µs** in-process latency (446,000 ops/s multi-threaded), **17 µs** over Unix Domain Sockets, and **40 nanosecond** queue-full rejections.
+* **Microsecond Local Latency:** Measured on Linux x86_64 (`-O3`): **~7.6 µs** median in-process round-trip (~340k ops/s multi-threaded), **~21.5 µs** over Unix Domain Sockets, and **~50 ns** queue-full rejections.
 
 ---
 
@@ -43,9 +43,9 @@ Inspired by the proven microkernel message-passing architecture of QNX, SRR mode
 | **Message Framing** | ❌ Raw byte stream | ✅ In-memory objects | ✅ Framed messages | ✅ HTTP/2 Framed | **✅ Built-in COBS & 32B Wire Header** |
 | **Two-Way Request-Reply** | ❌ Manual correlation IDs | ⚠️ Manual reply channel plumbing | ⚠️ Strict lock-step | ✅ Stream multiplexing | **✅ First-class atomic primitive** |
 | **Timeout Stale-Reply Safety** | ❌ Leaves stale data in buffer | ⚠️ Leaks goroutines if abandoned | ❌ Socket breaks on desync | ✅ Stream cancellation | **✅ Atomic single-winner discard** |
-| **Runs on Bare-Metal Microcontrollers** | ❌ OS only | ❌ Requires Go runtime & GC | ❌ Requires OS & heap | ❌ Massive footprint | **✅ Yes (Zero heap, 335B RAM)** |
+| **Runs on Bare-Metal Microcontrollers** | ❌ OS only | ❌ Requires Go runtime & GC | ❌ Requires OS & heap | ❌ Massive footprint | **✅ Yes (Zero heap, 126–337 B RAM)** |
 | **Memory Allocation** | Kernel buffers | Heap allocated (`make`) | Dynamic (`malloc`) | Heavy dynamic heap | **Zero-Heap Profiles available** |
-| **In-Process Thread Performance** | ❌ Socket overhead | ✅ Fast (runtime channel) | ⚠️ `inproc://` (heap heavy) | ❌ Inefficient | **✅ Direct pointer exchange (6.7 µs)** |
+| **In-Process Thread Performance** | ❌ Socket overhead | ✅ Fast (runtime channel) | ⚠️ `inproc://` (heap heavy) | ❌ Inefficient | **✅ Direct pointer exchange (~7.6 µs)** |
 | **Cross-Language Interoperability** | Manual byte parsing | ❌ Go language only | C/C++ bindings | Polyglot (heavy codegen) | **✅ C, Go, Python, Erlang, Node, etc.** |
 | **Telemetry / One-Way Events** | ❌ Ad-hoc packet | ⚠️ Non-blocking send | ⚠️ PUB/SUB socket | ⚠️ Unary RPC | **✅ Native `srr_pulse()` (4B code, 8B val)** |
 | **Binary / Runtime Footprint** | System libc | ~2-10 MB Go runtime | ~2.5 MB C++ lib | ~15+ MB runtime | **~18 KB (Host) / ~4 KB (AVR)** |
@@ -56,7 +56,7 @@ Inspired by the proven microkernel message-passing architecture of QNX, SRR mode
 
 Many programmers love Go because passing messages through channels (`ch <- msg`) avoids the nightmare of mutex locks and shared-memory race conditions. 
 
-SRR shares that same clean philosophy, but breaks through the walls that Go channels hit in real systems:
+SRR shares that same clean philosophy, and extends it across boundaries where Go channels stop:
 
 1. **Go channels are one-way:** If you want a worker to reply back to you in Go, you have to manually invent a request struct that carries a second channel just for the response (`type Request struct { data string; replyChan chan string }`). In SRR, **two-way Request-Reply is the fundamental atomic building block**—the client calls `srr_send()`, the server answers with `srr_reply(req, ...)`, and correlation is handled automatically.
 2. **Go channels cannot leave your program:** A Go channel only exists inside one running Go program. You cannot send a Go channel across an OS process, to a Python script, or over a USB cable to a microcontroller. As soon as your architecture leaves that single Go binary, you are forced to throw away channels and set up gRPC, HTTP, or custom byte parsers.
@@ -70,10 +70,10 @@ The exact same Send / Receive / Reply code and error contracts operate across fo
 
 | Tier | Environment | Underlying Transport | Typical Latency | Key Benefit |
 | :--- | :--- | :--- | :---: | :--- |
-| **Tier 1: In-Process** | Same application | Direct pointer swap & mutex condition | **6.7 µs** | Zero-copy, replaces lock orchestration |
-| **Tier 2: Local IPC** | Separate OS processes | Unix Domain Sockets (Linux/macOS) & Named Pipes (Win32) | **17 µs** | Built-in framing, no stale replies on timeout |
+| **Tier 1: In-Process** | Same application | Direct pointer swap & mutex condition | **~7.6 µs** | Zero-copy, replaces lock orchestration |
+| **Tier 2: Local IPC** | Separate OS processes | Unix Domain Sockets (Linux/macOS) & Named Pipes (Win32) | **~21.5 µs** | Built-in framing, no stale replies on timeout |
 | **Tier 3: Network** | Different physical machines | UDP Datagrams or TCP streams (LAN / Wi-Fi / WAN) | **Sub-millisecond** | No HTTP/gRPC overhead, runs on Wi-Fi MCUs |
-| **Tier 4: Microcontrollers**| Bare-metal embedded | Serial UART, USB CDC, SPI | Platform clock | Zero heap (`malloc`), fits in 335B RAM |
+| **Tier 4: Microcontrollers**| Bare-metal embedded | Serial UART, USB CDC, SPI | Platform clock | Zero heap (`malloc`), fits in 126–337 B RAM |
 
 ---
 
@@ -92,10 +92,10 @@ The exact same Send / Receive / Reply code and error contracts operate across fo
    - *With SRR:* Every transaction has an automatic 32-bit transaction ID and an atomic single-winner state machine. If a timeout fires, that transaction is permanently dead. Any late reply is discarded automatically by SRR. Your message stream never desynchronizes.
 
 3. **You Want Thread Safety Without Mutex Deadlocks:**
-   If you are passing data between C threads, wrapping shared memory in `pthread_mutex_t` and `pthread_cond_t` leads to race conditions, priority inversion, and deadlocks. With SRR, threads communicate by passing discrete messages into bounded channels (`srr_send` blocks until `srr_reply`), achieving clean message-passing concurrency with **6.7 µs latency**.
+   If you are passing data between C threads, wrapping shared memory in `pthread_mutex_t` and `pthread_cond_t` leads to race conditions, priority inversion, and deadlocks. With SRR, threads communicate by passing discrete messages into bounded channels (`srr_send` blocks until `srr_reply`), achieving clean message-passing concurrency with **~7.6 µs** median latency.
 
 4. **You Need to Run on Zero-Heap Silicon:**
-   You cannot run gRPC, ZeroMQ, or HTTP servers on a bare-metal microcontroller with 2 KB of RAM. SRR's embedded profiles use **zero bytes of dynamic heap allocation (`malloc`)**. It fits in **335 bytes of RAM** on an 8-bit Arduino ATmega328P.
+   You cannot run gRPC, ZeroMQ, or HTTP servers on a bare-metal microcontroller with 2 KB of RAM. SRR's embedded profiles use **zero bytes of dynamic heap allocation (`malloc`)**, fitting in **126–337 bytes of static RAM** on an 8-bit Arduino ATmega328P.
 
 ---
 
@@ -120,7 +120,7 @@ Engineering is about trade-offs. SRR is intentionally optimized for **low-latenc
    - *Why:* SRR is an in-memory, real-time message-passing system. When queues are full, it returns fast backpressure (`SRR_QUEUE_FULL`) in 40 nanoseconds rather than spooling to disk.
 
 5. **Your Entire Stack is Cloud-Only Microservices in Kubernetes:**
-   - If all your services live in the cloud and consist strictly of Go, Java, or Python talking across cloud nodes, **gRPC** is usually a better fit. gRPC provides automated schema codegen, service meshes (Envoy), and distributed tracing out of the box. SRR’s unique superpowers (zero heap, 335B RAM footprint, microsecond latency) are unnecessary if you already have gigabytes of cloud RAM.
+   - If all your services live in the cloud and consist strictly of Go, Java, or Python talking across cloud nodes, **gRPC** is usually a better fit. gRPC provides automated schema codegen, service meshes (Envoy), and distributed tracing out of the box. SRR's design trade-offs (zero-heap embedded profiles, tiny footprint, microsecond local IPC) are unnecessary when you already have gigabytes of cloud RAM.
 
 ---
 
@@ -264,8 +264,8 @@ When a server dequeues a request from `srr_receive(chan, &req)`, the client is s
 - **Single-Winner Resolution:** Concurrent race paths between replies, timeouts, peer disconnections, and channel shutdown are strictly synchronized—a transaction never completes twice.
 - **Three-Tier Architecture:** Complete separation between transaction state logic, wire framing/serialization, and platform execution backends.
 - **Zero-Heap Embedded Profiles:** Dedicated profiles for microcontrollers (RP2040 Pico, AVR ATmega328P, ESP32, and Parallax Propeller P1) operating entirely on caller-provided static buffers without dynamic heap allocation.
-- **Empirical Performance:** Median round-trip latency of **6.7 µs** in-process, up to **446,000 transactions/sec** on multi-threaded workloads, and **2.78 Million frames/sec** COBS framing throughput.
-- **Zero Leaks & Race-Free:** 100% verified across 15 test suites under Valgrind with zero memory leaks and zero errors.
+- **Measured Local Performance:** Median round-trip latency of **7.63 µs** in-process, **~340,000 transactions/sec** on 4-thread workloads, and **~2.04 Million frames/sec** COBS framing throughput (`-O3`, Linux x86_64).
+- **Leak & Sanitizer Tested:** Verified across the native test suites with Valgrind (`0` leaks), ASan/UBSan, and TSan.
 
 ---
 
@@ -313,13 +313,13 @@ Empirical measurements gathered from `make bench` (`benchmarks/bench_srr.c`):
 
 | Benchmark Scenario | Payload / Configuration | Throughput | Median (p50) | 95th Percentile | 99th Percentile |
 |---|---|:---:|:---:|:---:|:---:|
-| **Pthreads In-Process** | 1 Client -> 1 Server (64B) | **142,407 ops/s** | **6.73 µs** | 7.75 µs | 14.95 µs |
-| **Pthreads Multi-Threaded** | 4 Clients -> 4 Servers (64B) | **446,213 ops/s** | **7.65 µs** | 15.83 µs | 23.07 µs |
-| **Unix Domain Sockets (IPC)**| 1 Client -> 1 Server (64B) | **54,591 ops/s** | **16.99 µs** | 24.45 µs | 31.84 µs |
-| **Queue-Full Rejection** | Saturated Queue (Capacity 32) | **12,938,562 ops/s** | **0.04 µs (40 ns)**| 0.08 µs | 0.32 µs |
-| **Wire Frame Encoding** | Header (32B) + Payload (64B) + CRC | **2,783,205 frames/s**| **0.34 µs (340 ns)**| 0.34 µs | 0.36 µs |
-| **Wire Streaming Parser** | 1-Byte Chunk Incremental Feed | **2,004,487 frames/s**| **0.47 µs (470 ns)**| 0.48 µs | 1.12 µs |
-| **Serial Full-Duplex Link** | 32B Payload End-to-End | **9,840 ops/s** | **94.94 µs** | 153.30 µs | 209.51 µs |
+| **Pthreads In-Process** | 1 Client -> 1 Server (64B) | **119,762 ops/s** | **7.63 µs** | 9.91 µs | 15.38 µs |
+| **Pthreads Multi-Threaded** | 4 Clients -> 4 Servers (64B) | **339,627 ops/s** | **9.75 µs** | 20.65 µs | 30.72 µs |
+| **Unix Domain Sockets (IPC)**| 1 Client -> 1 Server (64B) | **43,457 ops/s** | **21.48 µs** | 29.55 µs | 45.31 µs |
+| **Queue-Full Rejection** | Saturated Queue (Capacity 32) | **12,946,841 ops/s** | **0.05 µs (50 ns)**| 0.08 µs | 0.09 µs |
+| **Wire Frame Encoding** | Header (32B) + Payload (64B) + CRC | **2,038,597 frames/s**| **0.44 µs (440 ns)**| 0.45 µs | 0.45 µs |
+| **Wire Streaming Parser** | 1-Byte Chunk Incremental Feed | **1,477,835 frames/s**| **0.63 µs (630 ns)**| 0.63 µs | 0.79 µs |
+| **Serial Full-Duplex Link** | 32B Payload End-to-End | **7,771 ops/s** | **121.08 µs** | 150.48 µs | 262.12 µs |
 
 ---
 
@@ -464,9 +464,9 @@ ok = srr_client:pulse(Client, 1, 16).
 ```
 
 ```elixir
-# Elixir: Supervised GenServer client
-{:ok, reply} = SRR.call(client, "SET cutoff 1750.0\0")
-:ok = SRR.pulse(client, 1, 16)
+# Elixir (octetta/srr_wire): Supervised GenServer client
+{:ok, reply} = SRR.Client.request(client, 1, 0x01, <<>>)
+:ok = SRR.Client.pulse(client, 1, 0x03, <<13, 1>>)
 ```
 
 ```gleam
@@ -500,7 +500,7 @@ SRR includes a developer CLI for querying, benchmarking, and interacting with en
 
 ## Language Adapters & Multi-Language Ecosystem
 
-In addition to the C library (`libsrr.a`, `libsrr.so`), SRR provides first-class, standalone language-native libraries under `adapters/`. Each adapter is written strictly with standard libraries—requiring **zero third-party dependencies** and zero C compiler toolchains:
+In addition to the C library (`libsrr.a`, `libsrr.so`), SRR includes reference language adapters under `adapters/` using standard libraries—requiring **zero third-party dependencies** and zero C compiler toolchains:
 
 | Language | Directory | Key Facilities | Transports | Status |
 |---|---|---|---|:---:|
@@ -524,10 +524,10 @@ See the [`examples/go/`](examples/go/) directory for runnable Go client and micr
 # Build static library libsrr.a, examples, CLI tools, and BEAM port driver
 make all
 
-# Run all 12 native unit and integration test suites
+# Run all 15 native unit and integration test suites
 make test
 
-# Run all 13 test suites under Valgrind (0 errors, 0 memory leaks check)
+# Run native test suites under Valgrind (0 errors, 0 memory leaks check)
 make test-valgrind
 
 # Run cross-language protocol conformance suite
@@ -539,7 +539,7 @@ make test-asan
 # Run ThreadSanitizer
 make test-tsan
 
-# Run BEAM (Erlang, Elixir, Gleam) integration tests
+# Run BEAM (Erlang, Gleam) integration tests
 make test-beam
 
 # Run full adapter suite (BEAM + WebAudio browser gateway + native adapters)
@@ -564,7 +564,7 @@ make win32
 - **[Emulators, Virtual Targets & FFI Guide](docs/EMULATORS_AND_VIRTUAL_TARGETS.md):** How to run AVR (simavr), Pico, ESP32, and Parallax P1 (Spin/spinsim) on Fedora without physical hardware, plus scripting FFI guide (`libsrr.so`).
 - **[Composing Distributed Systems with SRR](docs/COMPOSING_SYSTEMS_WITH_SRR.md):** Complete architectural guide on system topologies, dynamic resolvers, mesh federation, and real-world case studies (synthesizers, robotics, industrial control).
 - **[In-Browser High-Performance IPC: SRR over WebAssembly and Web Workers](docs/WASM_WEB_WORKERS_SRR.md):** Architectural guide on running SRR in web browsers over `SharedArrayBuffer` with Emscripten `-pthread`, comparative analysis against `postMessage()`, `Comlink`, and Transferable Objects, and zero-GC guarantees.
-- **[BEAM Inter-Op Guide (Erlang / Elixir / Gleam)](adapters/beam/README.md):** Native Unix Domain Socket `gen_server`, port drivers, Elixir Hex package, and Gleam bitstring framing.
+- **[BEAM Inter-Op Guide (Erlang / Elixir / Gleam)](adapters/beam/README.md):** Native Unix Domain Socket `gen_server`, port drivers, [`srr_wire`](https://github.com/octetta/srr_wire), and Gleam bitstring framing.
 - **[Scripting & Automation Guide](docs/SCRIPTING_AND_AUTOMATION.md):** Integration guide and examples for Bash, Python, Perl, Tcl, PHP, PowerShell, and Gforth.
 - **[Getting Started Guide](docs/GETTING_STARTED.md):** Introductory tutorial covering threads, IPC, BEAM, and WebAudio.
 - **[C API Reference](docs/API_REFERENCE.md):** Exhaustive function reference for Core, Wire, Serial, and Embedded APIs.
@@ -572,7 +572,6 @@ make win32
 - **[Performance & Benchmark Report](docs/SRR_BENCHMARKS.md):** Detailed latency distributions, throughput tables, and memory analysis.
 - **[Embedded Profiles Specification](docs/SRR_EMBEDDED_PROFILES.md):** Detailed resource budgets and build guides for AVR Tiny and ESP32.
 - **[Parallax Propeller P1 Multi-Cog Architecture](docs/SRR_PROPELLER_P1.md):** Shared Hub RAM and Cog mailbox arbitration design.
-- **[Emulators & Virtual Targets Guide](docs/EMULATORS_AND_VIRTUAL_TARGETS.md):** Virtual simulation and testing across AVR, Pico, ESP32, and Propeller P1 (including the MOS 6581 SIDcog Resource Manager).
 - **[Wire Protocol Specification](docs/SRR_WIRE_PROTOCOL.md):** Binary framing, COBS encoding, and CRC-16-CCITT algorithm definition.
 - **[Formal API Specification](docs/SRR_API_SPEC.md):** Behavioral contracts, ownership semantics, and concurrency rules.
 
