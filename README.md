@@ -64,6 +64,17 @@ SRR shares that same clean philosophy, and extends it across boundaries where Go
 
 ---
 
+### Why This Wire Format & Zero Dogma (For Polyglot Systems)
+
+Why define a fixed binary header instead of using JSON, Protobuf, or an actor framework? Because **every alternative imposes an assumption on the smallest node**:
+
+- **Zero codegen / zero parser tax:** A fixed-offset `32 B` Full or `4 B` Compact header decodes in a single Elixir bitstring match or Python `struct.unpack`—no `.proto` compiler, no JSON tokenizer, and no dynamic heap on an 8-bit MCU.
+- **Zero payload dogma:** SRR specifies the *envelope* (`type`, `service_id`, `operation_id`, `trans_id`, `CRC-16`) and leaves the payload completely opaque—send 2 raw bytes to an ATmega328P, 25 SID registers to a Propeller P1, a C struct over Unix sockets, or JSON/CBOR between Python and Go.
+- **Transport-honest framing:** OS IPC (`24 B` header) skips COBS/CRC because the kernel already frames and protects local streams; UDP (`32 B` + `CRC-16`) skips COBS because datagrams already have packet boundaries; serial/UART adds COBS + `0x00` because byte streams lose boundaries and pick up line noise.
+- **Zero runtime dogma:** Share the interaction contract (`Send / Receive / Reply + Pulse`) without forcing OTP onto C or an RTOS onto Elixir.
+
+---
+
 ## The 4 Physical Tiers: Run It Anywhere
 
 The exact same Send / Receive / Reply code and error contracts operate across four distinct environments:
