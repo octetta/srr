@@ -46,6 +46,16 @@ Both buses are **master-clocked** (a peripheral cannot transmit unless the maste
 
 ---
 
+## 5. AtomVM (`ESP32`, `RP2040 Pico`, `STM32`)
+
+AtomVM runs a compact BEAM VM on 32-bit MCUs (`264–520 KB` SRAM) where full Nerves/Linux doesn't fit—making it a natural partner for SRR:
+
+- **Host BEAM ↔ AtomVM without Erlang Distribution:** Full Erlang Distribution is heavy over UART or lossy Wi-Fi UDP. Running `SRR.Wire` (`4 B` Compact or `32 B` Full) over AtomVM's UART or `:gen_udp` lets an AtomVM node participate as a clean, supervised SRR endpoint or client using standard bitstring pattern matching.
+- **AtomVM ↔ Real-Time C Tasks on the Same Chip:** Keep hard-real-time audio/motor/sensor loops in C (`srr_esp32` / `srr_embedded` on Core 1 / FreeRTOS), and let AtomVM Elixir processes send `REQUEST` / `PULSE` control-plane commands across a thin AtomVM Port/NIF.
+- **AtomVM as Edge Controller for 8-Bit Slaves:** An ESP32 running AtomVM over Wi-Fi can talk `srr_tiny` over UART to an ATmega328P or Propeller P1 `SIDcog`.
+
+---
+
 ## Summary Rule of Thumb
 
 Wherever a link provides **discrete packets or a byte stream** and needs **small control-plane RPCs + async pulses** without dynamic heap allocation, SRR fits naturally. Where it does *not* fit is unacknowledged bulk media streaming or unassisted slave-push over master-only buses (I²C/SPI without `DRDY`/`INT`).
